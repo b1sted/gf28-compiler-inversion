@@ -81,7 +81,7 @@ static uint8_t gf_naive(uint8_t a, uint8_t b)
     return (uint8_t)(p & 0xFFU);
 }
 
-/* Branchless constant-time реализация на битовых масках */
+/* Branchless constant-time implementation using bit masks */
 static uint8_t gf_peasant_branchless(uint8_t a, uint8_t b)
 {
     uint8_t p = 0;
@@ -126,7 +126,7 @@ static inline uint8_t gf_lookup(uint8_t a, uint8_t b)
     return s_exp_table[s_log_table[a] + s_log_table[b]];
 }
 
-/* Переносимый и быстрый PRNG (XorShift32) */
+/* Portable and fast PRNG (XorShift32) */
 static inline uint32_t bench_prng_next(uint32_t *state)
 {
     uint32_t x = *state;
@@ -271,18 +271,18 @@ static const char *bench_algo_name(bench_algo_t algo)
 {
     switch (algo) {
     case BENCH_ALGO_NAIVE:
-        return "Наивный битовый";
+        return "Naive bitwise";
     case BENCH_ALGO_PEASANT:
-        return "Русский крестьянин";
+        return "Russian peasant";
     case BENCH_ALGO_PEASANT_BRANCHLESS:
-        return "Крестьянин (branchless)";
+        return "Russian peasant (branchless)";
     case BENCH_ALGO_LOOKUP:
-        return "Таблица логарифмов";
+        return "Log table";
     case BENCH_ALGO_COUNT:
     default:
         break;
     }
-    return "Неизвестный";
+    return "Unknown";
 }
 
 int main(void)
@@ -298,7 +298,7 @@ int main(void)
 
     pool = malloc(sizeof(bench_pair_t) * BENCH_POOL_CAPACITY);
     if (pool == NULL) {
-        fprintf(stderr, "[ERROR] Не удалось выделить память под пул данных\n");
+        fprintf(stderr, "[ERROR] Failed to allocate memory for the data pool\n");
         goto cleanup;
     }
 
@@ -310,12 +310,12 @@ int main(void)
 
     csv_file = fopen("results.csv", "w");
     if (csv_file == NULL) {
-        fprintf(stderr, "[ERROR] Не удалось открыть results.csv для записи\n");
+        fprintf(stderr, "[ERROR] Failed to open results.csv for writing\n");
         goto cleanup;
     }
 
     fprintf(csv_file, "algorithm,batch_size,median_ms,throughput_Mops\n");
-    printf("Запуск бенчмарка умножения в GF(2^8) (C99 ISO)...\n");
+    printf("Starting GF(2^8) multiplication benchmark (ISO C99)...\n");
 
     for (int algo_idx = 0; algo_idx < (int)BENCH_ALGO_COUNT; algo_idx++) {
         bench_algo_t algo = (bench_algo_t)algo_idx;
@@ -331,14 +331,14 @@ int main(void)
                 struct timespec ts_end = {0};
 
                 if (clock_gettime(CLOCK_MONOTONIC, &ts_start) != 0) {
-                    fprintf(stderr, "[ERROR] Ошибка вызова clock_gettime\n");
+                    fprintf(stderr, "[ERROR] clock_gettime call failed\n");
                     goto cleanup;
                 }
 
                 local_dummy ^= bench_dispatch(algo, pool, BENCH_POOL_CAPACITY, n);
 
                 if (clock_gettime(CLOCK_MONOTONIC, &ts_end) != 0) {
-                    fprintf(stderr, "[ERROR] Ошибка вызова clock_gettime\n");
+                    fprintf(stderr, "[ERROR] clock_gettime call failed\n");
                     goto cleanup;
                 }
 
@@ -355,7 +355,7 @@ int main(void)
         }
     }
 
-    printf("Результаты успешно сохранены в results.csv\n");
+    printf("Results successfully saved to results.csv\n");
     printf("DCE guard sink value: %" PRIu32 "\n", s_bench_sink);
     exit_code = EXIT_SUCCESS;
 

@@ -10,7 +10,7 @@
 #include <time.h>
 
 #define LINE_SIZE 64U
-#define STEPS     4000000U /* шагов на размер, кратно 16 */
+#define STEPS     4000000U /* steps per size, a multiple of 16 */
 
 typedef struct node {
     struct node *next;
@@ -18,14 +18,14 @@ typedef struct node {
 } node_t;
 
 /*
- * Набор размеров рабочего набора зависит от архитектуры.
+ * The working-set size series depends on the architecture.
  *
- * Cortex-A7 (Luckfox Pico Mini B) имеет 32 КБ L1D и 128 КБ L2, поэтому
- * исходного ряда 4 КБ ... 2 МБ достаточно, чтобы увидеть обе границы.
- * У x86_64 кэши на порядок больше (L2 — сотни килобайт, L3 — единицы или
- * десятки мегабайт), и на ряде до 2 МБ кривая упирается в плато ещё в L2.
- * Поэтому для x86_64 ряд расширен до 64 МБ: так видны L1, L2, L3 и выход
- * на латентность DRAM.
+ * Cortex-A7 (Luckfox Pico Mini B) has 32 KiB L1D and 128 KiB L2, so the
+ * original 4 KiB ... 2 MiB range is enough to observe both boundaries.
+ * x86_64 caches are an order of magnitude larger (L2 is hundreds of KiB,
+ * L3 is several or tens of MiB), and a series up to 2 MiB hits a plateau
+ * already in L2. Therefore the x86_64 series is extended to 64 MiB: it
+ * exposes L1, L2, L3, and the transition to DRAM latency.
  */
 #if defined(__x86_64__) || defined(__amd64__) || defined(__i386__)
 #define MEM_PROFILE "x86_64"
@@ -77,7 +77,7 @@ static void probe_size(size_t bytes)
 
     for (size_t i = 0; i < n; i++) perm[i] = i;
 
-    /* Алгоритм Саттоло: гарантирует ровно один цикл по всем n блокам */
+    /* Sattolo's algorithm: guarantees exactly one cycle over all n blocks */
     uint32_t rng = 0x12345678U;
     for (size_t i = n - 1; i > 0; i--) {
         size_t j = xorshift32(&rng) % i;
@@ -90,7 +90,7 @@ static void probe_size(size_t bytes)
     }
     free(perm);
 
-    /* Прогрев */
+    /* Warm-up */
     volatile node_t *p = &nodes[0];
     for (size_t i = 0; i < n * 2; i++) {
         p = p->next;
