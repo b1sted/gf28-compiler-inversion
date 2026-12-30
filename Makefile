@@ -33,22 +33,25 @@ OPT_LEVELS     := 0 1 2 3
 # Списки бинарников
 X86_BINS       := $(foreach opt,$(OPT_LEVELS),$(BUILD_DIR)/bench_x86_O$(opt))
 ARM_BINS       := $(foreach opt,$(OPT_LEVELS),$(BUILD_DIR)/bench_arm_O$(opt))
-POINTER_BIN    := $(BUILD_DIR)/pointer_chasing
+POINTER_X86_BIN := $(BUILD_DIR)/pointer_chasing_x86
+POINTER_ARM_BIN := $(BUILD_DIR)/pointer_chasing_arm
 
-.PHONY: all x86 arm pointer-chasing run-x86 deploy-arm disasm-x86 disasm-arm clean help
+.PHONY: all x86 arm pointer-chasing pointer-chasing-x86 pointer-chasing-arm \
+        run-x86 deploy-arm disasm-x86 disasm-arm clean help
 
 all: x86
 
 help:
 	@echo "Доступные цели:"
-	@echo "  make x86            - Скомпилировать бенчмарк для x86_64 (-O0, -O1, -O2, -O3)"
-	@echo "  make arm            - Скомпилировать бенчмарк для ARM Cortex-A7"
-	@echo "  make pointer-chasing - Собрать утилиту замера латентности памяти"
-	@echo "  make run-x86        - Запустить бенчмарк всех версий на x86_64"
-	@echo "  make deploy-arm     - Скопировать ARM-бинарники на плату через scp"
-	@echo "  make disasm-x86     - Сгенерировать дампы дизассемблера для x86_64"
-	@echo "  make disasm-arm     - Сгенерировать дампы дизассемблера для ARM"
-	@echo "  make clean          - Удалить скомпилированные бинарники и временные файлы"
+	@echo "  make x86                 - Скомпилировать бенчмарк для x86_64 (-O0, -O1, -O2, -O3)"
+	@echo "  make arm                 - Скомпилировать бенчмарк для ARM Cortex-A7"
+	@echo "  make pointer-chasing     - Собрать утилиту замера латентности памяти для x86_64"
+	@echo "  make pointer-chasing-arm - Собрать утилиту замера латентности для ARM"
+	@echo "  make run-x86             - Запустить бенчмарк всех версий на x86_64"
+	@echo "  make deploy-arm          - Скопировать ARM-бинарники на плату через scp"
+	@echo "  make disasm-x86          - Сгенерировать дампы дизассемблера для x86_64"
+	@echo "  make disasm-arm          - Сгенерировать дампы дизассемблера для ARM"
+	@echo "  make clean               - Удалить скомпилированные бинарники и временные файлы"
 	@echo ""
 	@echo "Переменные: CROSS_COMPILE (по умолчанию $(CROSS_COMPILE)),"
 	@echo "           LUCKFOX_IP, LUCKFOX_USER, LUCKFOX_DIR."
@@ -73,12 +76,23 @@ $(BUILD_DIR)/bench_arm_O%: $(BENCH_SRC) | $(BUILD_DIR)
 
 # -----------------------------------------------------------------------------
 # Утилита замера латентности памяти (pointer chasing)
+#
+# Размеры рабочего набора выбираются в исходнике по макросам архитектуры:
+# для x86_64 — до 64 МБ (L1/L2/L3/DRAM), для ARM — исходный ряд до 2 МБ.
 # -----------------------------------------------------------------------------
-pointer-chasing: $(POINTER_BIN)
+pointer-chasing: pointer-chasing-x86
 
-$(POINTER_BIN): $(POINTER_SRC) | $(BUILD_DIR)
-	@echo "[CC] $< -> $@"
+pointer-chasing-x86: $(POINTER_X86_BIN)
+
+$(POINTER_X86_BIN): $(POINTER_SRC) | $(BUILD_DIR)
+	@echo "[CC x86]  $< -> $@"
 	$(CC) $(CFLAGS_COMMON) -O2 $< -o $@
+
+pointer-chasing-arm: $(POINTER_ARM_BIN)
+
+$(POINTER_ARM_BIN): $(POINTER_SRC) | $(BUILD_DIR)
+	@echo "[CROSS CC ARM] $< -> $@"
+	$(ARM_CC) $(CFLAGS_COMMON) $(ARM_ARCH_FLAGS) -O2 $< -o $@
 
 # -----------------------------------------------------------------------------
 # Автоматический запуск тестов на хосте (x86_64)
@@ -100,9 +114,9 @@ run-x86: x86 | $(RESULTS_DIR)
 # -----------------------------------------------------------------------------
 # Полуавтоматический перенос бинарников на Luckfox
 # -----------------------------------------------------------------------------
-deploy-arm: arm
+deploy-arm: arm pointer-chasing-arm
 	@echo "Отправка бинарников на Luckfox Pico ($(LUCKFOX_USER)@$(LUCKFOX_IP):$(LUCKFOX_DIR))..."
-	scp $(ARM_BINS) $(LUCKFOX_USER)@$(LUCKFOX_IP):$(LUCKFOX_DIR)/
+	scp $(ARM_BINS) $(POINTER_ARM_BIN) $(LUCKFOX_USER)@$(LUCKFOX_IP):$(LUCKFOX_DIR)/
 	@echo "[OK] Бинарники скопированы. Для запуска на плате используйте ssh."
 
 # -----------------------------------------------------------------------------
