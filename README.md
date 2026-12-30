@@ -1,69 +1,88 @@
-# Умножение в GF(2⁸): компиляторы против таблиц
+# Multiplication in GF(2⁸): Compilers vs Tables
 
-Кросс-архитектурное исследование умножения в конечном поле $GF(2^8)$: как четыре разных алгоритма ведут себя при сборке GCC с `-O0`, `-O1`, `-O2` и `-O3` на слабом ARM-процессоре и на современном x86_64.
+> Russian version: [README_RU.md](README_RU.md).
 
-**Подробный разбор с дизассемблером, объяснением микроархитектурных эффектов и всеми таблицами:**
+A cross-architecture study of multiplication in the finite field $GF(2^8)$: how four different
+algorithms behave when compiled by GCC with `-O0`, `-O1`, `-O2`, and `-O3` on a low-end ARM
+processor and on a modern x86_64 CPU.
 
-> [«Миф о быстрых таблицах: оптимизация умножения в GF(2⁸) на ARM и x86»](https://basted.ru/blog/gf28-compiler-inversion/)
+**Detailed walkthrough with disassembly, microarchitectural explanations, and all tables:**
 
-## Ключевые результаты
+> [The Myth of Fast Lookup Tables: Optimizing GF(2⁸) Multiplication on ARM and x86](https://basted.dev/internals/gf28-compiler-inversion)
 
-- **ARM Cortex-A7** (Luckfox Pico Mini B): на `-O3` побитовый «Русский крестьянин» обгоняет таблицу логарифмов на **17,5%** при работе с DRAM ($N = 10^6$) и почти в **1,8 раза** внутри кэша L1D ($N = 10^4$). Причина — автовекторизация GCC под NEON (`vld2.8`, `vbsl`), тогда как табличный код остаётся скалярным.
-- **AMD Zen 4** (x86_64): `-O3` разгоняет «Русского крестьянина» до **1783,61 Mops/s** при $N = 10^5$, но при $N = 10^6$ скорость падает до **238,62 Mops/s** — почти в **5 раз** медленнее, чем на `-O2`. Виновата не кэш-память, а потеря автовекторизации на цикле полных проходов по пулу.
-- **Constant-Time Branchless** на `-O0` на x86 оказался в **3,3 раза быстрее** обычного алгоритма с ветвлениями: предсказатель переходов не справляется со случайными данными, а версия на битовых масках обходится без ветвей.
+## Key results
 
-## Исследуемые алгоритмы
+- **ARM Cortex-A7** (Luckfox Pico Mini B): at `-O3`, the bitwise Russian peasant algorithm beats
+  the log table by **17.5%** when working from DRAM ($N = 10^6$) and by almost **1.8×** inside
+  the L1D cache ($N = 10^4$). The reason is GCC auto-vectorization for NEON (`vld2.8`, `vbsl`),
+  while the table-based code remains scalar.
+- **AMD Zen 4** (x86_64): `-O3` pushes the Russian peasant algorithm to **1783.61 Mops/s** at
+  $N = 10^5$, but at $N = 10^6$ throughput drops to **238.62 Mops/s** — almost **5× slower**
+  than at `-O2`. The culprit is not cache memory but the loss of auto-vectorization in the loop
+  over full pool passes.
+- **Constant-Time Branchless** at `-O0` on x86 turned out to be **3.3× faster** than the regular
+  branching algorithm: the branch predictor cannot cope with random data, while the bit-mask
+  version has no branches.
 
-Все реализации написаны на строгом ISO C99 и умножают элементы поля по модулю неприводимого многочлена AES $P(x) = x^8 + x^4 + x^3 + x + 1$ (`0x11B`).
+## Algorithms under test
 
-| Алгоритм | Функция | Идея |
+All implementations are written in strict ISO C99 and multiply field elements modulo the AES
+irreducible polynomial $P(x) = x^8 + x^4 + x^3 + x + 1$ (`0x11B`).
+
+| Algorithm | Function | Idea |
 | :--- | :--- | :--- |
-| Наивный битовый | `gf_naive` | 15-битное произведение сдвигами и XOR, затем редукция по модулю |
-| Русский крестьянин | `gf_peasant` | Пошаговый `xtime` с редукцией по `0x1B`, ветвления через `if` |
-| Крестьянин (branchless) | `gf_peasant_branchless` | То же самое, но условия заменены битовыми масками (constant-time) |
-| Таблица логарифмов | `gf_lookup` | $a \cdot b = \operatorname{exp}[\operatorname{log}[a] + \operatorname{log}[b]]$ |
+| Naive bitwise | `gf_naive` | 15-bit product via shifts and XOR, then reduction modulo the polynomial |
+| Russian peasant | `gf_peasant` | Step-by-step `xtime` with reduction by `0x1B`, branching via `if` |
+| Russian peasant (branchless) | `gf_peasant_branchless` | The same, but conditions replaced by bit masks (constant-time) |
+| Log table | `gf_lookup` | $a \cdot b = \operatorname{exp}[\operatorname{log}[a] + \operatorname{log}[b]]$ |
 
-## Структура репозитория
+## Repository structure
 
 ```text
 .
 ├── src/
-│   ├── bench_gf.c              # основной бенчмарк (C99, POSIX clock_gettime)
-│   └── pointer_chasing.c       # замер латентности памяти для проверки размеров кэшей
+│   ├── bench_gf.c              # main benchmark (C99, POSIX clock_gettime)
+│   └── pointer_chasing.c       # memory-latency probe for cache-size checks
 ├── scripts/
-│   ├── plot_benchmarks.py      # построение графиков из results/*.csv
-│   └── requirements.txt        # зависимости Python для графиков
-├── results/                    # эталонные CSV-результаты (x86_64 и ARM, -O0…-O3)
-├── disassembly/                # дампы objdump для всех уровней оптимизации
-├── plots/                      # графики в PDF, EPS, SVG и PNG (600 DPI)
+│   ├── plot_benchmarks.py      # build plots from results/*.csv
+│   ├── plot_i18n.py            # localized text for English/Russian plots
+│   └── requirements.txt        # Python dependencies for plotting
+├── results/                    # reference CSV results (x86_64 and ARM, -O0…-O3)
+├── disassembly/                # objdump dumps for all optimization levels
+├── plots/
+│   ├── en/                     # English plots in PDF, EPS, SVG and PNG (600 DPI)
+│   └── ru/                     # Russian plots in the same formats
 ├── Makefile
 ├── README.md
-├── LICENSE                     # PolyForm Noncommercial 1.0.0 (код)
-└── LICENSE-CONTENT             # CC BY-NC 4.0 (тексты, графики, результаты)
+├── README_RU.md
+├── LICENSE                     # PolyForm Noncommercial 1.0.0 (code)
+└── LICENSE-CONTENT             # CC BY-NC 4.0 (texts, plots, results)
 ```
 
-## Сборка и запуск
+## Building and running
 
-Требуются GCC с поддержкой C99, GNU Make и POSIX-совместимая система (для `clock_gettime`).
+Requires GCC with C99 support, GNU Make, and a POSIX-compatible system (for `clock_gettime`).
 
 ### x86_64
 
 ```bash
 make x86        # build/bench_x86_O0 … build/bench_x86_O3
-make run-x86    # полный прогон, CSV сохраняются в results/
+make run-x86    # full run, CSVs are saved to results/
 ```
 
-`make run-x86` создаёт файлы `results/results_o{0,1,2,3}_x86.csv`. Учтите, что они перезаписывают эталонные результаты, лежащие в репозитории.
+`make run-x86` creates `results/results_o{0,1,2,3}_x86.csv`. Note that these overwrite the
+reference results stored in the repository.
 
-### ARM (кросс-компиляция)
+### ARM (cross-compilation)
 
-По умолчанию используется `arm-linux-gnueabihf-`. Для оригинального стенда Luckfox Pico Mini B (RV1103, uClibc) укажите путь к тулчейну:
+The default toolchain prefix is `arm-linux-gnueabihf-`. For the original Luckfox Pico Mini B
+board (RV1103, uClibc), point the build at that toolchain:
 
 ```bash
 make arm CROSS_COMPILE=/path/to/arm-rockchip830-linux-uclibcgnueabihf-
 ```
 
-Бинарники копируются на плату по `scp`:
+Binaries are copied to the board via `scp`:
 
 ```bash
 make deploy-arm \
@@ -71,7 +90,7 @@ make deploy-arm \
     LUCKFOX_IP=172.32.0.93
 ```
 
-Запуск на самой плате (результаты удобно сразу раскладывать по уровням оптимизации):
+Running on the board itself (it is convenient to archive results by optimization level):
 
 ```bash
 for opt in 0 1 2 3; do
@@ -80,37 +99,43 @@ for opt in 0 1 2 3; do
 done
 ```
 
-### Замер латентности памяти
+### Memory-latency probe
 
-`pointer_chasing.c` строит связный список из блоков по 64 байта в случайном порядке (алгоритм Саттоло) и измеряет задержку случайного чтения для разных размеров буфера. Программа адаптируется к архитектуре по макросам компилятора:
+`pointer_chasing.c` builds a linked list of 64-byte blocks in random order (Sattolo's algorithm)
+and measures random-read latency for different buffer sizes. The program adapts to the
+architecture via compiler macros:
 
-- **x86_64** — ряд от 4 КБ до 64 МБ, чтобы пройти границы L1D, L2, L3 и выйти на латентность DRAM;
-- **ARM** — исходный ряд от 4 КБ до 2 МБ, покрывающий L1D (32 КБ) и L2 (128 КБ) Cortex-A7.
+- **x86_64** — a series from 4 KiB to 64 MiB to cross L1D, L2, and L3 boundaries and reach DRAM
+  latency;
+- **ARM** — the original series from 4 KiB to 2 MiB, covering the Cortex-A7 L1D (32 KiB) and L2
+  (128 KiB).
 
-Первая строка вывода показывает выбранный профиль.
+The first output line shows the selected profile.
 
 ```bash
 make pointer-chasing
 taskset -c 0 ./build/pointer_chasing_x86
 ```
 
-`taskset` прибивает процесс к одному ядру: иначе миграция между ядрами и разгон/сброс частоты добавляют шум. Для ARM-платы утилита собирается кросс-компилятором и копируется на плату вместе с бенчмарками:
+`taskset` pins the process to a single core: otherwise migration between cores and frequency
+scaling add noise. For the ARM board, the utility is cross-compiled and copied together with the
+benchmarks:
 
 ```bash
 make pointer-chasing-arm CROSS_COMPILE=/path/to/arm-rockchip830-linux-uclibcgnueabihf-
-./pointer_chasing_arm   # на самой плате, после make deploy-arm
+./pointer_chasing_arm   # on the board itself, after make deploy-arm
 ```
 
-### Дизассемблер
+### Disassembly
 
 ```bash
 make disasm-x86
 make disasm-arm CROSS_COMPILE=/path/to/arm-rockchip830-linux-uclibcgnueabihf-
 ```
 
-Дампы складываются в `disassembly/` и соответствуют файлам, на которые ссылается статья.
+Dumps are written to `disassembly/` and match the files referenced by the article.
 
-### Графики
+### Plots
 
 ```bash
 python3 -m venv .venv
@@ -119,29 +144,41 @@ pip install -r scripts/requirements.txt
 python3 scripts/plot_benchmarks.py
 ```
 
-Скрипт читает `results/results_o*_{x86,arm}.csv` и сохраняет три рисунка в `plots/` сразу в четырёх форматах: PDF, EPS, SVG и PNG 600 DPI.
+The script reads `results/results_o*_{x86,arm}.csv` and saves three figures in four formats —
+PDF, EPS, SVG, and 600 DPI PNG — for both languages. By default they go to `plots/en/` and
+`plots/ru/`; use `--lang en|ru|both` and `--out-dir DIR` to select a language or output root.
 
-## Методика
+## Methodology
 
-- Каждый алгоритм вызывается для $N \in \{10^4, 10^5, 10^6, 10^7\}$ операций; выполняется 15 независимых прогонов, фиксируется медиана.
-- Входные пары байтов генерируются переносимым XorShift32 с фиксированным сидом, поэтому данные побитово совпадают на ARM и x86.
-- Пул из 1 000 000 пар (`BENCH_POOL_CAPACITY`) выделяется один раз; для $N > 10^6$ он читается циклически. Ограничение связано с 64 МБ ОЗУ Luckfox.
-- Чтобы компилятор не удалил вычисления как мёртвый код, результаты накапливаются в XOR-аккумуляторах и публикуются через `volatile`-приёмник `s_bench_sink`.
-- x86_64 собирается с базовым профилем (SSE2, без `-march=native`), ARM — с `-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard`.
-- Все сборки используют `-std=c99 -pedantic -Wall -Wextra -Werror`.
+- Each algorithm is called for $N \in \{10^4, 10^5, 10^6, 10^7\}$ operations; 15 independent runs
+  are performed and the median is recorded.
+- Input byte pairs are generated by a portable XorShift32 with a fixed seed, so the data is
+  bit-identical on ARM and x86.
+- The pool of 1,000,000 pairs (`BENCH_POOL_CAPACITY`) is allocated once; for $N > 10^6$ it is
+  read cyclically. The limit is due to the Luckfox's 64 MiB of RAM.
+- To prevent the compiler from eliminating calculations as dead code, results are accumulated in
+  XOR accumulators and published through the `volatile` sink `s_bench_sink`.
+- x86_64 is built with the baseline profile (SSE2, without `-march=native`); ARM is built with
+  `-mcpu=cortex-a7 -mfpu=neon-vfpv4 -mfloat-abi=hard`.
+- All builds use `-std=c99 -pedantic -Wall -Wextra -Werror`.
 
-Эталонные результаты получены на:
+Reference results were obtained on:
 
-| Стенд | Устройство | Компилятор |
+| Platform | Device | Compiler |
 | :--- | :--- | :--- |
 | x86_64 | AMD Ryzen 7 7840H (Zen 4), Lenovo ThinkBook 14 G5+ APO | GCC 16.2.1 |
-| ARM | Luckfox Pico Mini B, Cortex-A7 @ 1.104 ГГц | GCC 8.3.0 (crosstool-NG 1.24.0) |
+| ARM | Luckfox Pico Mini B, Cortex-A7 @ 1.104 GHz | GCC 8.3.0 (crosstool-NG 1.24.0) |
 
-Абсолютные значения зависят от конкретного железа, версии компилятора и настроек системы; ценность представляют относительные сравнения внутри одной платформы.
+Absolute values depend on the specific hardware, compiler version, and system settings; the
+valuable part is relative comparisons within one platform.
 
-## Лицензии
+## Licenses
 
-- **Код** (`src/`, `Makefile`, `scripts/`) — [PolyForm Noncommercial 1.0.0](LICENSE). SPDX: `PolyForm-Noncommercial-1.0.0`.
-- **Контент** (README, графики, таблицы результатов, дампы дизассемблера) — [CC BY-NC 4.0](LICENSE-CONTENT). SPDX: `CC-BY-NC-4.0`.
+- **Code** (`src/`, `Makefile`, `scripts/`) — [PolyForm Noncommercial 1.0.0](LICENSE).
+  SPDX: `PolyForm-Noncommercial-1.0.0`.
+- **Content** (README, plots, results tables, disassembly dumps) — [CC BY-NC 4.0](LICENSE-CONTENT).
+  SPDX: `CC-BY-NC-4.0`.
 
-Коммерческое использование без отдельного разрешения автора не допускается. Автор: Nikita Mandrykin.
+Commercial use without a separate permission from the author is not allowed.
+
+Author: **Nikita Mandrykin** · [basted.dev](https://basted.dev)
