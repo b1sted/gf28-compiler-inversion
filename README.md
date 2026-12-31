@@ -13,14 +13,14 @@ processor and on a modern x86_64 CPU.
 ## Key results
 
 - **ARM Cortex-A7** (Luckfox Pico Mini B): at `-O3`, the bitwise Russian peasant algorithm beats
-  the log table by **17.5%** when working from DRAM ($N = 10^6$) and by almost **1.8×** inside
+  the log table by **17.5%** when working from DRAM ($N = 10^6$) and by almost **1.8 times** inside
   the L1D cache ($N = 10^4$). The reason is GCC auto-vectorization for NEON (`vld2.8`, `vbsl`),
   while the table-based code remains scalar.
 - **AMD Zen 4** (x86_64): `-O3` pushes the Russian peasant algorithm to **1783.61 Mops/s** at
-  $N = 10^5$, but at $N = 10^6$ throughput drops to **238.62 Mops/s** — almost **5× slower**
+  $N = 10^5$, but at $N = 10^6$ throughput drops to **238.62 Mops/s** — almost **5 times slower**
   than at `-O2`. The culprit is not cache memory but the loss of auto-vectorization in the loop
   over full pool passes.
-- **Constant-Time Branchless** at `-O0` on x86 turned out to be **3.3× faster** than the regular
+- **Constant-Time Branchless** at `-O0` on x86 turned out to be **3.3 times faster** than the regular
   branching algorithm: the branch predictor cannot cope with random data, while the bit-mask
   version has no branches.
 
@@ -34,7 +34,7 @@ irreducible polynomial $P(x) = x^8 + x^4 + x^3 + x + 1$ (`0x11B`).
 | Naive bitwise | `gf_naive` | 15-bit product via shifts and XOR, then reduction modulo the polynomial |
 | Russian peasant | `gf_peasant` | Step-by-step `xtime` with reduction by `0x1B`, branching via `if` |
 | Russian peasant (branchless) | `gf_peasant_branchless` | The same, but conditions replaced by bit masks (constant-time) |
-| Log table | `gf_lookup` | $a \cdot b = \operatorname{exp}[\operatorname{log}[a] + \operatorname{log}[b]]$ |
+| Log table | `gf_lookup` | $a \cdot b = \mathrm{exp}[\mathrm{log}[a] + \mathrm{log}[b]]$ |
 
 ## Repository structure
 

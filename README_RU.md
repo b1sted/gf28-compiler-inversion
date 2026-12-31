@@ -35,7 +35,7 @@
 | Наивный битовый | `gf_naive` | 15-битное произведение сдвигами и XOR, затем редукция по модулю |
 | Русский крестьянин | `gf_peasant` | Пошаговый `xtime` с редукцией по `0x1B`, ветвления через `if` |
 | Крестьянин (branchless) | `gf_peasant_branchless` | То же самое, но условия заменены битовыми масками (constant-time) |
-| Таблица логарифмов | `gf_lookup` | $a \cdot b = \operatorname{exp}[\operatorname{log}[a] + \operatorname{log}[b]]$ |
+| Таблица логарифмов | `gf_lookup` | $a \cdot b = \mathrm{exp}[\mathrm{log}[a] + \mathrm{log}[b]]$ |
 
 ## Структура репозитория
 
